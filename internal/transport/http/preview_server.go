@@ -1,4 +1,3 @@
-// Package httpserver handles all message traffic between Neovim and the browser.
 package httpserver
 
 import (
@@ -24,7 +23,6 @@ type renderPayload struct {
 	filename string
 }
 
-// PreviewServer coordinates HTTP serving and WebSocket updates.
 type PreviewServer struct {
 	addr  string
 	shell string
@@ -32,9 +30,7 @@ type PreviewServer struct {
 	started bool
 	server  *http.Server
 
-	// OnGoToLine is invoked when the browser requests a jump to a source line.
-	OnGoToLine func(contracts.GoToLineMessage)
-	// OnToggleCheckbox is invoked when the browser requests a task toggle.
+	OnGoToLine       func(contracts.GoToLineMessage)
 	OnToggleCheckbox func(contracts.ToggleCheckboxMessage)
 	browserInbound   chan []byte
 
@@ -47,7 +43,6 @@ type PreviewServer struct {
 	upgrader websocket.Upgrader
 }
 
-// NewPreviewServer creates an HTTP/WebSocket preview server bound to addr.
 func NewPreviewServer(addr string, shell string) *PreviewServer {
 	return &PreviewServer{
 		addr:  addr,
@@ -65,12 +60,10 @@ func NewPreviewServer(addr string, shell string) *PreviewServer {
 	}
 }
 
-// URL returns the browser URL for the preview server.
 func (m *PreviewServer) URL() string {
 	return "http://" + m.addr
 }
 
-// StartOrUpdate starts the preview server on first call and publishes new HTML.
 func (m *PreviewServer) StartOrUpdate(fragment string, toc []contracts.TOCItem, path string) error {
 	if !m.started {
 		mux := http.NewServeMux()
@@ -99,7 +92,6 @@ func (m *PreviewServer) StartOrUpdate(fragment string, toc []contracts.TOCItem, 
 	return nil
 }
 
-// UpdateCursor publishes a cursor update to connected browsers.
 func (m *PreviewServer) UpdateCursor(msg contracts.CursorMessage) error {
 	if !m.started {
 		return nil
@@ -110,7 +102,6 @@ func (m *PreviewServer) UpdateCursor(msg contracts.CursorMessage) error {
 	return nil
 }
 
-// Stop gracefully shuts down the HTTP server and run loop.
 func (m *PreviewServer) Stop() error {
 	if !m.started || m.server == nil {
 		return nil
@@ -128,13 +119,11 @@ func (m *PreviewServer) Stop() error {
 	return err
 }
 
-// handleIndex serves the initial HTML shell.
 func (m *PreviewServer) handleIndex(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_, _ = w.Write([]byte(m.shell))
 }
 
-// handleWS upgrades the connection and forwards browser messages to the loop.
 func (m *PreviewServer) handleWS(w http.ResponseWriter, r *http.Request) {
 	conn, err := m.upgrader.Upgrade(w, r, nil)
 	if err != nil {
@@ -146,7 +135,6 @@ func (m *PreviewServer) handleWS(w http.ResponseWriter, r *http.Request) {
 		m.unregister <- conn
 	}()
 
-	// Block here until the connection closes / errors outs
 	for {
 		_, msg, err := conn.ReadMessage()
 		if err != nil {
@@ -156,17 +144,14 @@ func (m *PreviewServer) handleWS(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// SetGoToLineHandler registers the callback for browser go-to-line requests.
 func (m *PreviewServer) SetGoToLineHandler(fn func(contracts.GoToLineMessage)) {
 	m.OnGoToLine = fn
 }
 
-// SetToggleCheckboxHandler registers the callback for browser checkbox toggle requests.
 func (m *PreviewServer) SetToggleCheckboxHandler(fn func(contracts.ToggleCheckboxMessage)) {
 	m.OnToggleCheckbox = fn
 }
 
-// handleAsset serves local markdown assets via encoded absolute paths.
 func (m *PreviewServer) handleAsset(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -200,7 +185,6 @@ func (m *PreviewServer) handleAsset(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, assetPath)
 }
 
-// runLoop serializes state updates and websocket writes on a single goroutine.
 func (m *PreviewServer) runLoop() {
 	var conn *websocket.Conn
 
@@ -220,14 +204,14 @@ func (m *PreviewServer) runLoop() {
 				continue
 			}
 
-			if !writeJSON(conn, lastRender) {
+			if !writeJSONOrClose(conn, lastRender) {
 				conn = nil
 				continue
 			}
 
 			if haveCursor {
 				lastCursor.Rev = lastRender.Rev
-				if !writeJSON(conn, lastCursor) {
+				if !writeJSONOrClose(conn, lastCursor) {
 					conn = nil
 				}
 			}
@@ -241,7 +225,7 @@ func (m *PreviewServer) runLoop() {
 			}
 
 			lastCursor.Rev = lastRender.Rev
-			if !writeJSON(conn, lastCursor) {
+			if !writeJSONOrClose(conn, lastCursor) {
 				conn = nil
 			}
 
@@ -251,14 +235,14 @@ func (m *PreviewServer) runLoop() {
 			}
 			conn = c
 
-			if !writeJSON(conn, lastRender) {
+			if !writeJSONOrClose(conn, lastRender) {
 				conn = nil
 				continue
 			}
 
 			if haveCursor && lastRender.Rev > 0 {
 				lastCursor.Rev = lastRender.Rev
-				if !writeJSON(conn, lastCursor) {
+				if !writeJSONOrClose(conn, lastCursor) {
 					conn = nil
 				}
 			}
@@ -306,8 +290,7 @@ func (m *PreviewServer) runLoop() {
 	}
 }
 
-// writeJSON writes a JSON message and reports whether the connection is usable.
-func writeJSON(conn *websocket.Conn, v any) bool {
+func writeJSONOrClose(conn *websocket.Conn, v any) bool {
 	if err := conn.WriteJSON(v); err != nil {
 		_ = conn.Close()
 		return false

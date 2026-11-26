@@ -1,4 +1,3 @@
-// Package host exposes Neovim command handlers backed by preview services.
 package host
 
 import (
@@ -15,9 +14,6 @@ import (
 
 var taskListMarkerPattern = regexp.MustCompile(`^(\s*(?:[-*+]|\d+[.)])\s+\[)( |x|X)(\])`)
 
-// Commands is a state container for Neovim command handlers.
-// It tracks the active buffer and delegates preview functionality
-// to the LivePreview service.
 type Commands struct {
 	preview *app.LivePreview
 	active  bool
@@ -28,7 +24,6 @@ type Commands struct {
 	lastCursorCol  int
 }
 
-// NewCommands constructs command handlers and wires browser callbacks.
 func NewCommands() *Commands {
 	preview := app.NewLivePreview("127.0.0.1:7777")
 	c := &Commands{preview: preview}
@@ -42,7 +37,6 @@ func NewCommands() *Commands {
 	return c
 }
 
-// Register registers Neovim command/function handlers.
 func Register(p *plugin.Plugin) error {
 	commands := NewCommands()
 
@@ -65,7 +59,6 @@ func Register(p *plugin.Plugin) error {
 	return nil
 }
 
-// GoLiveMarkdownStart enables live preview for the current buffer.
 func (c *Commands) GoLiveMarkdownStart(v *nvim.Nvim) error {
 	c.active = true
 	c.lastCursorLine = 0
@@ -88,7 +81,6 @@ func (c *Commands) notifyError(v *nvim.Nvim, msg string) error {
 	return v.Command(fmt.Sprintf(`echohl ErrorMsg | echom %q | echohl None`, msg))
 }
 
-// GoLiveMarkdownUpdate publishes the current buffer contents when active.
 func (c *Commands) GoLiveMarkdownUpdate(v *nvim.Nvim) error {
 	if !c.active {
 		return nil
@@ -97,7 +89,6 @@ func (c *Commands) GoLiveMarkdownUpdate(v *nvim.Nvim) error {
 	return c.publishBuffer(v)
 }
 
-// GoLiveMarkdownCursor publishes cursor updates when preview is active.
 func (c *Commands) GoLiveMarkdownCursor(v *nvim.Nvim) error {
 	if !c.active {
 		return nil
@@ -105,7 +96,6 @@ func (c *Commands) GoLiveMarkdownCursor(v *nvim.Nvim) error {
 	return c.publishCursor(v)
 }
 
-// currentPath resolves the absolute path for the current buffer.
 func (c *Commands) currentPath(v *nvim.Nvim) (string, error) {
 	absPath, err := v.BufferName(0)
 	if err != nil {
@@ -115,12 +105,10 @@ func (c *Commands) currentPath(v *nvim.Nvim) (string, error) {
 	return absPath, nil
 }
 
-// publishBuffer reads the current buffer and sends rendered content to preview.
 func (c *Commands) publishBuffer(v *nvim.Nvim) error {
 	buf, err := v.CurrentBuffer()
 	if err != nil {
-		// Keep the host alive when the active buffer becomes unavailable.
-		return nil
+		return err
 	}
 
 	lines, err := v.BufferLines(buf, 0, -1, true)
@@ -136,7 +124,6 @@ func (c *Commands) publishBuffer(v *nvim.Nvim) error {
 	return c.preview.PublishSource(source, path)
 }
 
-// publishCursor sends the current cursor position when it changes.
 func (c *Commands) publishCursor(v *nvim.Nvim) error {
 	var line int
 	if err := v.Eval(`line(".")`, &line); err != nil {
@@ -157,7 +144,6 @@ func (c *Commands) publishCursor(v *nvim.Nvim) error {
 	return c.preview.PublishCursor(line, col)
 }
 
-// handleGoToLine moves the Neovim cursor based on browser interaction.
 func (c *Commands) handleGoToLine(msg contracts.GoToLineMessage) {
 	if !c.active || c.nv == nil {
 		return

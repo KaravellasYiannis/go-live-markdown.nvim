@@ -1,4 +1,3 @@
-// Package app coordinates markdown rendering and preview transport workflows.
 package app
 
 import (
@@ -7,13 +6,11 @@ import (
 	httpserver "go-live-markdown/internal/transport/http"
 )
 
-// LivePreview is a coordinator between markdown rendering and HTTP delivery.
 type LivePreview struct {
 	renderer *render.Renderer
 	preview  *httpserver.PreviewServer
 }
 
-// NewLivePreview wires the markdown renderer with the HTTP preview transport.
 func NewLivePreview(addr string) *LivePreview {
 	renderer := render.NewRenderer()
 	return &LivePreview{
@@ -22,12 +19,10 @@ func NewLivePreview(addr string) *LivePreview {
 	}
 }
 
-// URL returns the preview server URL that users can open in a browser.
 func (s *LivePreview) URL() string {
 	return s.preview.URL()
 }
 
-// PublishSource renders markdown source and publishes it to the preview server.
 func (s *LivePreview) PublishSource(source []byte, path string) error {
 	doc, err := s.renderer.ConvertDocumentWithSourcePath(source, path)
 	if err != nil {
@@ -47,7 +42,6 @@ func (s *LivePreview) PublishSource(source []byte, path string) error {
 	return s.preview.StartOrUpdate(doc.HTML, toc, path)
 }
 
-// PublishCursor forwards the current editor cursor position to the browser.
 func (s *LivePreview) PublishCursor(line int, col int) error {
 	return s.preview.UpdateCursor(contracts.CursorMessage{
 		Type: contracts.MessageTypeCursor,
@@ -56,12 +50,10 @@ func (s *LivePreview) PublishCursor(line int, col int) error {
 	})
 }
 
-// SetGoToLineHandler registers a callback for browser-initiated go-to-line events.
 func (s *LivePreview) SetGoToLineHandler(fn func(contracts.GoToLineMessage)) {
 	s.preview.SetGoToLineHandler(fn)
 }
 
-// SetToggleCheckboxHandler registers a callback for browser-initiated checkbox toggles.
 func (s *LivePreview) SetToggleCheckboxHandler(fn func(contracts.ToggleCheckboxMessage)) {
 	s.preview.SetToggleCheckboxHandler(fn)
 }

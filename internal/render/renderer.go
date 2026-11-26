@@ -1,4 +1,3 @@
-// Package render converts markdown into preview HTML with source-line metadata.
 package render
 
 import (
@@ -28,12 +27,10 @@ import (
 
 const mdLineAttribute = "data-md-line"
 
-// Renderer wraps Goldmark with the plugin's markdown extensions and options.
 type Renderer struct {
 	md goldmark.Markdown
 }
 
-// TOCItem represents a single heading entry for the preview table of contents.
 type TOCItem struct {
 	ID    string
 	Text  string
@@ -41,7 +38,6 @@ type TOCItem struct {
 	Line  int
 }
 
-// Document is the rendered preview payload produced from markdown input.
 type Document struct {
 	HTML string
 	TOC  []TOCItem
@@ -50,7 +46,6 @@ type Document struct {
 //go:embed page.html
 var pageTemplate string
 
-// NewRenderer builds a renderer configured for GitHub-style markdown preview.
 func NewRenderer() *Renderer {
 	md := goldmark.New(
 		goldmark.WithExtensions(
@@ -68,7 +63,7 @@ func NewRenderer() *Renderer {
 				Position: anchor.Before,
 			},
 			highlighting.NewHighlighting(
-				highlighting.WithWrapperRenderer(renderHighlightedCodeWrapper),
+				highlighting.WithWrapperRenderer(renderCodeBlockWrapper),
 				highlighting.WithFormatOptions(
 					chromahtml.WithClasses(true),
 				),
@@ -78,7 +73,6 @@ func NewRenderer() *Renderer {
 			parser.WithAutoHeadingID(),
 		),
 		goldmark.WithRendererOptions(
-			// html.WithHardWraps(),
 			html.WithUnsafe(),
 		),
 	)
@@ -93,18 +87,13 @@ func (previewWikilinkResolver) ResolveWikilink(n *wikilink.Node) ([]byte, error)
 		return nil, err
 	}
 
-	// Give client context so is can block the wikilink redirection
 	return append([]byte("wikilink:"), dest...), nil
 }
 
-// ConvertDocument parses markdown source and returns the rendered HTML fragment
-// together with TOC metadata.
 func (r *Renderer) ConvertDocument(source []byte) (Document, error) {
 	return r.ConvertDocumentWithSourcePath(source, "")
 }
 
-// ConvertFragment parses markdown source and returns the HTML fragment
-// with data-md-line attributes attached to block elements.
 func (r *Renderer) ConvertFragment(source []byte) (string, error) {
 	doc, err := r.ConvertDocument(source)
 	if err != nil {
@@ -114,11 +103,6 @@ func (r *Renderer) ConvertFragment(source []byte) (string, error) {
 	return doc.HTML, nil
 }
 
-// ConvertFragmentWithSourcePath parses markdown source and returns the HTML
-// fragment with data-md-line attributes attached to block elements.
-//
-// If sourcePath is set, local image destinations are rewritten to the
-// preview asset path format expected by the HTTP layer.
 func (r *Renderer) ConvertFragmentWithSourcePath(source []byte, sourcePath string) (string, error) {
 	doc, err := r.ConvertDocumentWithSourcePath(source, sourcePath)
 	if err != nil {
@@ -128,11 +112,9 @@ func (r *Renderer) ConvertFragmentWithSourcePath(source []byte, sourcePath strin
 	return doc.HTML, nil
 }
 
-// ConvertDocumentWithSourcePath parses markdown source and returns the rendered
-// HTML fragment together with TOC metadata.
 func (r *Renderer) ConvertDocumentWithSourcePath(source []byte, sourcePath string) (Document, error) {
 	doc := r.md.Parser().Parse(text.NewReader(source))
-	toc := decorateAST(doc, source, sourcePath)
+	toc := preparePreviewAST(doc, source, sourcePath)
 
 	var buf bytes.Buffer
 	if err := r.md.Renderer().Render(&buf, source, doc); err != nil {
@@ -142,8 +124,6 @@ func (r *Renderer) ConvertDocumentWithSourcePath(source []byte, sourcePath strin
 	return Document{HTML: buf.String(), TOC: toc}, nil
 }
 
-// RenderPage returns a complete HTML page with the markdown rendered inside.
-// The fragment is inserted into the page template at the {{CONTENT}} placeholder.
 func (r *Renderer) RenderPage(source []byte) (string, error) {
 	fragment, err := r.ConvertFragment(source)
 	if err != nil {
@@ -152,16 +132,11 @@ func (r *Renderer) RenderPage(source []byte) (string, error) {
 	return strings.Replace(pageTemplate, "{{CONTENT}}", fragment, 1), nil
 }
 
-// RenderShell returns an empty HTML page shell for the initial WebSocket connection.
-// Content will be injected dynamically via WebSocket messages.
 func (r *Renderer) RenderShell() string {
 	return strings.Replace(pageTemplate, "{{CONTENT}}", "", 1)
 }
 
-// decorateAST walks the AST once and applies render metadata.
-// It attaches data-md-line to block-level elements for cursor sync and,
-// when sourcePath is available, rewrites local image destinations to /@mdfs/.
-func decorateAST(doc ast.Node, source []byte, sourcePath string) []TOCItem {
+func preparePreviewAST(doc ast.Node, source []byte, sourcePath string) []TOCItem {
 	baseDir := ""
 	if sourcePath != "" {
 		baseDir = filepath.Dir(sourcePath)
@@ -289,15 +264,12 @@ func normalizeTOCText(raw []byte) string {
 	return string(bytes.Join(parts, []byte(" ")))
 }
 
-// shouldAnnotateNode returns true for block-level element types that should
-// receive line metadata. These are the elements that map directly to source lines.
 func shouldAnnotateNode(n ast.Node) bool {
 	switch n.Kind() {
 	case ast.KindHeading,
 		ast.KindParagraph,
 		ast.KindBlockquote,
 		ast.KindFencedCodeBlock,
-		// ast.KindList,
 		ast.KindListItem,
 		ast.KindThematicBreak,
 		extensionast.KindTable:
@@ -307,10 +279,6 @@ func shouldAnnotateNode(n ast.Node) bool {
 	}
 }
 
-// firstNodeOffset returns the byte offset of the first line in a node.
-// It first checks if the node has its own lines (most block elements do).
-// If not, it recursively searches children to find the first meaningful offset.
-// This handles nodes like lists that contain list items with actual content.
 func firstNodeOffset(n ast.Node) (int, bool) {
 	if n == nil {
 		return 0, false
@@ -331,9 +299,6 @@ func firstNodeOffset(n ast.Node) (int, bool) {
 	return 0, false
 }
 
-// offsetToLine converts a byte offset to a 1-based line number.
-// It counts how many newline characters appear before the offset position
-// The offset is clamped to the valid range [0, len(source)].
 func offsetToLine(source []byte, offset int) int {
 	if offset < 0 {
 		offset = 0
@@ -346,46 +311,44 @@ func offsetToLine(source []byte, offset int) int {
 	return bytes.Count(source[:offset], []byte{'\n'}) + 1
 }
 
-// renderHighlightedCodeWrapper wraps syntax-highlighted code blocks in a div
-// with the data-md-line attribute. This is a custom wrapper renderer used by
-// the goldmark-highlighting extension to preserve line metadata for code blocks.
-func renderHighlightedCodeWrapper(w util.BufWriter, context highlighting.CodeBlockContext, entering bool) {
-	line, ok := highlightedCodeLine(context)
-	if !ok {
-		return
-	}
+// Goldmark-highlighting delegates markup to Chroma or this wrapper instead of preserving Goldmark's attributes.
+func renderCodeBlockWrapper(w util.BufWriter, context highlighting.CodeBlockContext, entering bool) {
+	line, hasLine := codeBlockLine(context)
+	plain := !context.Highlighted()
 
 	if entering {
-		_, _ = w.WriteString("<div ")
-		_, _ = w.WriteString(mdLineAttribute)
-		_, _ = w.WriteString(`="`)
-		_, _ = w.WriteString(line)
-		_, _ = w.WriteString(`"`)
+		if hasLine {
+			_, _ = w.WriteString("<div ")
+			_, _ = w.WriteString(mdLineAttribute)
+			_, _ = w.WriteString(`="`)
+			_, _ = w.WriteString(line)
+			_, _ = w.WriteString(`"`)
 
-		if language, ok := context.Language(); ok {
-			lang := strings.TrimSpace(string(language))
-			if lang != "" {
-				_, _ = w.WriteString(` data-lang="`)
-				_, _ = w.WriteString(stdhtml.EscapeString(lang))
-				_, _ = w.WriteString(`"`)
+			if language, ok := context.Language(); ok {
+				lang := strings.TrimSpace(string(language))
+				if lang != "" {
+					_, _ = w.WriteString(` data-lang="`)
+					_, _ = w.WriteString(stdhtml.EscapeString(lang))
+					_, _ = w.WriteString(`"`)
+				}
 			}
+			_, _ = w.WriteString(`>`)
 		}
-
-		_, _ = w.WriteString(`>`)
+		if plain {
+			_, _ = w.WriteString("<pre><code>")
+		}
 		return
 	}
 
-	_, _ = w.WriteString("</div>")
+	if plain {
+		_, _ = w.WriteString("</code></pre>")
+	}
+	if hasLine {
+		_, _ = w.WriteString("</div>")
+	}
 }
 
-// highlightedCodeLine extracts the line number attribute from a code block's
-// rendering context. This attribute was set during the annotateBlockSourceLines
-// walk and needs to be transferred to the wrapper div.
-func highlightedCodeLine(context highlighting.CodeBlockContext) (string, bool) {
-	if context == nil {
-		return "", false
-	}
-
+func codeBlockLine(context highlighting.CodeBlockContext) (string, bool) {
 	attrs := context.Attributes()
 	if attrs == nil {
 		return "", false
