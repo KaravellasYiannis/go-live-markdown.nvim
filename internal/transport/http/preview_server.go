@@ -43,9 +43,8 @@ type PreviewServer struct {
 	upgrader websocket.Upgrader
 }
 
-func NewPreviewServer(addr string, shell string) *PreviewServer {
+func NewPreviewServer(shell string) *PreviewServer {
 	return &PreviewServer{
-		addr:  addr,
 		shell: shell,
 
 		browserInbound: make(chan []byte, 64),
@@ -71,12 +70,16 @@ func (m *PreviewServer) StartOrUpdate(fragment string, toc []contracts.TOCItem, 
 		mux.HandleFunc("/ws", m.handleWS)
 		mux.HandleFunc("/@mdfs/", m.handleAsset)
 
-		m.server = &http.Server{Addr: m.addr, Handler: mux}
-
-		listener, err := net.Listen("tcp", m.addr)
+		const host = "127.0.0.1"
+		listener, err := net.Listen("tcp", host+":7777")
 		if err != nil {
-			return fmt.Errorf("failed to start preview server on %s: %w", m.addr, err)
+			listener, err = net.Listen("tcp", host+":0")
+			if err != nil {
+				return fmt.Errorf("failed to start preview server: %w", err)
+			}
 		}
+		m.addr = listener.Addr().String()
+		m.server = &http.Server{Addr: m.addr, Handler: mux}
 		m.started = true
 
 		go m.runLoop()

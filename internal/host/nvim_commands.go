@@ -25,7 +25,7 @@ type Commands struct {
 }
 
 func NewCommands() *Commands {
-	preview := app.NewLivePreview("127.0.0.1:7777")
+	preview := app.NewLivePreview()
 	c := &Commands{preview: preview}
 
 	preview.SetGoToLineHandler(func(msg contracts.GoToLineMessage) {

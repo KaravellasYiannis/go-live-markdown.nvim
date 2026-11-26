@@ -11,11 +11,11 @@ type LivePreview struct {
 	preview  *httpserver.PreviewServer
 }
 
-func NewLivePreview(addr string) *LivePreview {
+func NewLivePreview() *LivePreview {
 	renderer := render.NewRenderer()
 	return &LivePreview{
 		renderer: renderer,
-		preview:  httpserver.NewPreviewServer(addr, renderer.RenderShell()),
+		preview:  httpserver.NewPreviewServer(renderer.RenderShell()),
 	}
 }
 

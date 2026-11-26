@@ -87,7 +87,8 @@ vim.g.go_live_markdown_host_prog = "/absolute/path/to/go-live-markdown-nvim"
    :GoLiveMarkdownStart
    ```
 
-3. Neovim echoes the preview URL (served locally on `http://127.0.0.1:7777`).
+3. Neovim echoes the preview URL. It uses `127.0.0.1:7777` when available and
+   automatically picks a free local port otherwise.
 4. Just use Nvim and the preview will follow you around
 
 ### Browser interactions
