@@ -143,34 +143,20 @@
       margin: 0 auto;
     }
 
-    .preview-layout.has-toc {
-      display: flex;
-      gap: 28px;
-      align-items: start;
-    }
-
     .preview-main {
-      flex: 1 1 auto;
-      width: auto;
-      max-width: 860px;
       min-width: 0;
+      max-width: 960px;
       margin: 0 auto;
     }
 
-    .preview-layout.has-toc .preview-main {
-      margin: 0;
+    .preview-toc[open]:not([hidden]) + .preview-main {
+      max-width: 860px;
     }
 
     .preview-toc {
-      display: none;
-      flex: 0 0 clamp(190px, 21vw, 240px);
-      min-width: 0;
-      align-self: flex-start;
-      position: sticky;
-      top: 18px;
-      max-height: calc(100vh - 36px);
-      padding: 4px 0 10px;
-      overflow: auto;
+      max-width: 860px;
+      margin: 0 auto 8px;
+      padding: 0 14px;
       scrollbar-width: thin;
       scrollbar-color: var(--toc-scroll-thumb) transparent;
     }
@@ -192,22 +178,24 @@
       background: var(--toc-scroll-thumb-hover);
     }
 
-    .preview-layout.has-toc .preview-toc {
-      display: flex;
-      flex-direction: column;
-    }
-
-    .preview-toc-nav {
-      min-height: 0;
-    }
-
     .preview-toc-title {
-      margin: 0 0 10px;
+      width: fit-content;
+      padding: 4px 0;
       color: var(--text-muted);
       font-size: 0.72rem;
       font-weight: 700;
       letter-spacing: 0.12em;
       text-transform: uppercase;
+      cursor: pointer;
+    }
+
+    .preview-toc[open] > .preview-toc-title {
+      margin-bottom: 6px;
+    }
+
+    .preview-toc-title:hover,
+    .preview-toc-title:focus-visible {
+      color: var(--text);
     }
 
     .preview-toc-list {
@@ -945,29 +933,40 @@
       --callout-title-color: var(--alert-caution);
     }
 
-    @media (max-width: 1020px) {
-      .preview-layout.has-toc {
-        display: block;
+    @media (width > 1020px) {
+      .preview-layout:has(> .preview-toc[open]:not([hidden])) {
+        display: flex;
+        gap: 28px;
+        align-items: start;
       }
 
-      .preview-main {
-        max-width: 860px;
-        margin: 0 auto;
+      .preview-toc[open]:not([hidden]) + .preview-main {
+        flex: 1;
+        margin: 0;
       }
 
       .preview-toc {
-        max-width: 860px;
-        margin: 0 auto 16px;
-        position: static;
-        top: auto;
-        max-height: none;
-        overflow: visible;
-        padding: 0 14px;
+        max-width: none;
+        margin: 0 0 8px;
+        padding: 0;
       }
 
-      .preview-toc-nav {
-        max-height: none;
-        overflow: visible;
+      .preview-toc[open] {
+        flex: 0 0 clamp(190px, 21vw, 240px);
+        position: sticky;
+        top: 18px;
+        max-height: calc(100vh - 36px);
+        margin: 0;
+        padding-bottom: 10px;
+        overflow: auto;
+      }
+
+      .preview-toc[open] > .preview-toc-title {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        width: auto;
+        background: var(--bg);
       }
     }
 
@@ -997,13 +996,13 @@
   </style>
 </head>
 <body>
-  <div class="preview-layout" id="preview-layout">
-    <aside class="preview-toc" id="preview-toc" hidden>
-      <p class="preview-toc-title">Contents</p>
-      <nav class="preview-toc-nav" id="preview-toc-nav" aria-label="Table of contents">
+  <div class="preview-layout">
+    <details class="preview-toc" id="preview-toc" open hidden>
+      <summary class="preview-toc-title">Contents</summary>
+      <nav aria-label="Table of contents">
         <ol class="preview-toc-list" id="preview-toc-list"></ol>
       </nav>
-    </aside>
+    </details>
 
     <div class="preview-main">
       <header class="preview-header">
@@ -1026,8 +1025,8 @@
       var root = document.querySelector(".md-root");
       if (!root) return;
 
-      var layoutEl = document.getElementById("preview-layout");
       var tocEl = document.getElementById("preview-toc");
+      var tocTitleEl = tocEl.querySelector("summary");
       var tocListEl = document.getElementById("preview-toc-list");
       var filenameEl = document.getElementById("preview-filename");
       var connectionIndicatorEl = document.getElementById("preview-conn-indicator");
@@ -1084,7 +1083,6 @@
       var pendingRenderScrollTop = null;
       var programmaticScrollTop = null;
       var collapsedHeadings = Object.create(null);
-      var tocItems = [];
       var tocHeadings = [];
       var tocLinkById = Object.create(null);
       var activeTOCId = "";
@@ -1188,32 +1186,21 @@
         return out;
       }
 
-      function setTOCVisibility(hasItems) {
-        var visible = !!hasItems;
-
-        if (layoutEl) {
-          layoutEl.classList.toggle("has-toc", visible);
-        }
-
-        if (tocEl) {
-          tocEl.hidden = !visible;
-        }
-      }
-
       function isCompactTOCLayout() {
         return window.innerWidth <= 1020;
       }
 
       function revealTOCLink(link) {
-        if (!(link instanceof HTMLElement) || !tocEl || isCompactTOCLayout()) return;
+        if (!(link instanceof HTMLElement) || tocEl.hidden || !tocEl.open || isCompactTOCLayout()) return;
 
         var containerRect = tocEl.getBoundingClientRect();
         var linkRect = link.getBoundingClientRect();
         if (containerRect.height <= 0) return;
 
         var pad = 12;
-        if (linkRect.top < containerRect.top + pad) {
-          tocEl.scrollTop += linkRect.top - containerRect.top - pad;
+        var top = tocTitleEl.getBoundingClientRect().bottom + pad;
+        if (linkRect.top < top) {
+          tocEl.scrollTop += linkRect.top - top;
           return;
         }
 
@@ -1232,34 +1219,19 @@
       }
 
       function renderTOC(items) {
-        tocItems = items || [];
-        tocHeadings = [];
+        activeTOCId = "";
         tocLinkById = Object.create(null);
-        setActiveTOCId("", { reveal: false });
-
-        if (!tocListEl) {
-          setTOCVisibility(tocItems.length > 0);
-          return;
-        }
-
         tocListEl.textContent = "";
+        tocEl.hidden = items.length === 0;
+        if (tocEl.hidden) return;
 
-        if (tocItems.length === 0) {
-          setTOCVisibility(false);
-          return;
+        var baseLevel = items[0].level;
+        for (var i = 1; i < items.length; i++) {
+          baseLevel = Math.min(baseLevel, items[i].level);
         }
 
-        setTOCVisibility(true);
-
-        var baseLevel = tocItems[0].level;
-        for (var i = 1; i < tocItems.length; i++) {
-          if (tocItems[i].level < baseLevel) {
-            baseLevel = tocItems[i].level;
-          }
-        }
-
-        for (var j = 0; j < tocItems.length; j++) {
-          var item = tocItems[j];
+        for (var j = 0; j < items.length; j++) {
+          var item = items[j];
           var li = document.createElement("li");
           li.className = "preview-toc-item";
 
@@ -1268,7 +1240,6 @@
           link.href = "#" + encodeURIComponent(item.id);
           link.textContent = item.text;
           link.setAttribute("data-id", item.id);
-          link.setAttribute("data-level", String(item.level));
           link.setAttribute("data-line", String(item.line || 0));
           link.style.setProperty("--toc-depth", String(Math.max(0, item.level - baseLevel)));
 
@@ -1531,10 +1502,6 @@
         }
 
         tocHeadings = out;
-
-        if (tocHeadings.length === 0 && tocItems.length === 0) {
-          setActiveTOCId("", { reveal: false });
-        }
       }
 
       function firstVisibleTOCHeading() {
@@ -2262,7 +2229,7 @@
 
         var anchor = closestFromEvent(event, SELECTOR_TOC_LINK);
         if (!(anchor instanceof HTMLAnchorElement)) return;
-        if (!tocEl || !tocEl.contains(anchor)) return;
+        if (!tocEl.contains(anchor)) return;
 
         event.preventDefault();
         event.stopPropagation();
@@ -2396,9 +2363,11 @@
         root.addEventListener("click", handleHeadingClick);
         root.addEventListener("dblclick", handlePreviewDoubleClick);
 
-        if (tocEl) {
-          tocEl.addEventListener("click", handleTOCClick);
-        }
+        tocEl.addEventListener("click", handleTOCClick);
+        tocTitleEl.addEventListener("click", stopFollowAnimation);
+        tocEl.addEventListener("toggle", function () {
+          revealTOCLink(tocLinkById[activeTOCId]);
+        });
 
         if (themeToggleEl) {
           themeToggleEl.addEventListener("click", function () {

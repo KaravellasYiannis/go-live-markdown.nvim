@@ -91,8 +91,11 @@ vim.g.go_live_markdown_host_prog = "/absolute/path/to/go-live-markdown-nvim"
    automatically picks a free local port otherwise.
 4. Just use Nvim and the preview will follow you around
 
+Each preview server supports one active browser tab. Opening a second tab replaces the first tab's connection.
+
 ### Browser interactions
 
+- **Click the Contents heading** to collapse the list and widen the preview, or to expand the list again.
 - **Double click** a rendered block to jump Neovim to that source line.
 - **Single click heading text** to navigate by heading anchors.
 - **Click the heading anchor** on `h1`-`h3` to collapse or expand that section.
@@ -148,11 +151,6 @@ Use `markdown-test.md` to validate common behavior quickly:
 4. Double click in preview to verify browser -> Neovim jump
 5. Try fenced code copy badge and local image paths
 
-
-## Current limitations
-
-- Single preview server instance (fixed address `127.0.0.1:7777`)
-- Single active browser connection is handled reliably (the connection will jump between the tabs)
 
 > [!NOTE]
 > - The frontend logic was written with Codex
