@@ -44,7 +44,7 @@ No Node runtime or external web app is required.
 
 ```lua
 {
-  "pompos02/go-live-markdown.nvim",
+  "KaravellasYiannis/go-live-markdown.nvim",
   ft = "markdown",
 }
 ```
@@ -56,7 +56,7 @@ On macOS (and other non-Linux systems), build from source on install:
 
 ```lua
 {
-  "pompos02/go-live-markdown.nvim",
+  "KaravellasYiannis/go-live-markdown.nvim",
   ft = "markdown",
   build = "./build",
 }
